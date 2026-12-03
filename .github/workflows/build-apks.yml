@@ -1,0 +1,83 @@
+name: Build Dual APKs (DilzzXyXIT & Control Panel)
+
+on:
+  push:
+    branches:
+      - "**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-dual-apks:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Restore project debug keystore
+        run: |
+          if [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          else
+            keytool -genkeypair -v -keystore debug.keystore \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build DilzzXyXIT & Control Panel APKs
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug :control:assembleDebug --no-daemon
+
+      - name: Package Dual-APK ZIP
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/DilzzXyXIT.apk
+          cp control/build/outputs/apk/debug/control-debug.apk dist/ControlPanel.apk
+          zip -j dist/DilzzXyXIT-Dual-APKs.zip dist/DilzzXyXIT.apk dist/ControlPanel.apk
+          ls -lh dist/
+
+      - name: Upload Dual-APK Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: DilzzXyXIT-Dual-APKs
+          path: |
+            dist/DilzzXyXIT.apk
+            dist/ControlPanel.apk
+            dist/DilzzXyXIT-Dual-APKs.zip
+
+      - name: Publish to GitHub Release (latest-build)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view latest-build >/dev/null 2>&1; then
+            gh release upload latest-build \
+              dist/DilzzXyXIT.apk \
+              dist/ControlPanel.apk \
+              dist/DilzzXyXIT-Dual-APKs.zip \
+              --clobber
+          else
+            gh release create latest-build \
+              dist/DilzzXyXIT.apk \
+              dist/ControlPanel.apk \
+              dist/DilzzXyXIT-Dual-APKs.zip \
+              --title "DilzzXyXIT & Control Panel (Dual APK)" \
+              --notes "Build otomatis berisi 2 APK terpisah (DilzzXyXIT.apk & ControlPanel.apk) serta paket ZIP gabungan." \
+              --latest
+          fi

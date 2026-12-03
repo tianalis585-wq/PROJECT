@@ -59,22 +59,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <activity
-            android:name="com.dilzzxyxit.control.ControlPanelActivity"
-            android:exported="true"
-            android:icon="@mipmap/ic_control_launcher"
-            android:label="Control Panel"
-            android:roundIcon="@mipmap/ic_control_launcher_round"
-            android:taskAffinity="control.dilzzxyxit.com"
-            android:theme="@style/Theme.DilzzXyXitControl"
-            android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
     </application>
 
 </manifest>
