@@ -25,21 +25,45 @@ jobs:
 
       - name: Configure Android SDK & accept licenses
         run: |
-          ANDROID_SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          ANDROID_SDK=""
+          for candidate in "$ANDROID_HOME" "$ANDROID_SDK_ROOT" "/usr/local/lib/android/sdk" "/opt/android/sdk"; do
+            if [ -n "$candidate" ] && [ -d "$candidate" ]; then
+              ANDROID_SDK="$candidate"
+              break
+            fi
+          done
+          if [ -z "$ANDROID_SDK" ]; then
+            echo "Android SDK directory not found!"
+            exit 1
+          fi
           echo "Using Android SDK at: $ANDROID_SDK"
           echo "ANDROID_HOME=$ANDROID_SDK" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK" >> "$GITHUB_ENV"
+          echo "sdk.dir=$ANDROID_SDK" > local.properties
+
           mkdir -p "$ANDROID_SDK/licenses"
-          printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n" > "$ANDROID_SDK/licenses/android-sdk-license"
+          for hash in \
+            "24333f8a63b6825ea9c5514f83c2829b004d1fee" \
+            "d56f5187479451eabf01fb78af6dfcb131a6481e" \
+            "8933bad161af4178b1185d1a37fbf41ea5269c55" \
+            "e9acab5b5fbb560a72cfaecce8946896ff6aab9d"; do
+            grep -qxF "$hash" "$ANDROID_SDK/licenses/android-sdk-license" 2>/dev/null || echo "$hash" >> "$ANDROID_SDK/licenses/android-sdk-license"
+          done
           printf "\n84831b9409646a918e30573bab4c9c91346d8abd\n" > "$ANDROID_SDK/licenses/android-sdk-preview-license"
-          printf "\nd975f751698a77b662f1254ddbeed3901e976f5a\n" > "$ANDROID_SDK/licenses/intel-android-extra-license"
-          if [ -x "$ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
-            yes | "$ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+
+          SDKMANAGER=$(command -v sdkmanager || find "$ANDROID_SDK/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+            "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" >/dev/null 2>&1 || true
+            "$SDKMANAGER" "platforms;android-36.1" >/dev/null 2>&1 || true
           fi
 
-      - name: Restore project debug keystore
+      - name: Prepare debug keystore & env
         run: |
-          if [ -s debug.keystore.base64 ] && base64 -d debug.keystore.base64 > debug.keystore 2>/dev/null && [ -s debug.keystore ]; then
+          if [ ! -f .env ] && [ -f .env.example ]; then
+            cp .env.example .env
+          fi
+          if [ -s debug.keystore.base64 ] && base64 -d debug.keystore.base64 > debug.keystore 2>/dev/null && keytool -list -keystore debug.keystore -storepass android >/dev/null 2>&1; then
             echo "Restored debug.keystore from debug.keystore.base64"
           else
             rm -f debug.keystore
@@ -54,9 +78,39 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
-      - name: Build DilzzXyXIT & Control Panel APKs
+      - name: Build DilzzXyXIT APK
         run: |
-          gradle :app:assembleDebug :control:assembleDebug --no-daemon --stacktrace
+          set -o pipefail
+          gradle :app:assembleDebug \
+            --no-daemon \
+            --no-parallel \
+            --no-configuration-cache \
+            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g" \
+            -Dorg.gradle.workers.max=2 \
+            --stacktrace 2>&1 | tee gradle_app.log || {
+              echo "### DilzzXyXIT (:app) Build Error Tail" >> "$GITHUB_STEP_SUMMARY"
+              echo '```' >> "$GITHUB_STEP_SUMMARY"
+              tail -n 80 gradle_app.log >> "$GITHUB_STEP_SUMMARY"
+              echo '```' >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            }
+
+      - name: Build Control Panel APK
+        run: |
+          set -o pipefail
+          gradle :control:assembleDebug \
+            --no-daemon \
+            --no-parallel \
+            --no-configuration-cache \
+            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g" \
+            -Dorg.gradle.workers.max=2 \
+            --stacktrace 2>&1 | tee gradle_control.log || {
+              echo "### Control Panel (:control) Build Error Tail" >> "$GITHUB_STEP_SUMMARY"
+              echo '```' >> "$GITHUB_STEP_SUMMARY"
+              tail -n 80 gradle_control.log >> "$GITHUB_STEP_SUMMARY"
+              echo '```' >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            }
 
       - name: Package Dual-APK ZIP
         run: |
@@ -76,6 +130,8 @@ jobs:
             dist/DilzzXyXIT-Dual-APKs.zip
 
       - name: Publish to GitHub Release (latest-build)
+        id: release_step
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -93,4 +149,13 @@ jobs:
               --title "DilzzXyXIT & Control Panel (Dual APK)" \
               --notes "Build otomatis berisi 2 APK terpisah (DilzzXyXIT.apk & ControlPanel.apk) serta paket ZIP gabungan." \
               --latest
+          fi
+
+      - name: Report download locations
+        if: always()
+        run: |
+          if [ "${{ steps.release_step.outcome }}" != "success" ]; then
+            echo "Release upload skipped/failed; check repo Settings -> Actions -> Workflow permissions (Read and write). Artifacts are still available above." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Dual APKs & ZIP published to **Releases (latest-build)** and **Artifacts**!" >> "$GITHUB_STEP_SUMMARY"
           fi
