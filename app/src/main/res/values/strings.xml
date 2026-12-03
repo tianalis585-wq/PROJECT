@@ -1,0 +1,35 @@
+<resources>
+    <string name="app_name">DilzzXyXit</string>
+    <string name="brand_header_title">DilzzXy XIT</string>
+    <string name="beta_badge">PATCH</string>
+    <string name="auth_title">DilzzXyXit</string>
+    <string name="auth_subtitle">Login Untuk Mengakses Panel DilzzXy XIT Dengan Fitur Yang Banyak Dan Juga Aksesibilitas Lainnya Performa Proxy Cloud 24/1 Hours</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="sign_out">Keluar Akun</string>
+    <string name="blacklist_title">Akses Dibatasi</string>
+    <string name="blacklist_subtitle">Akun Anda saat ini masuk daftar blacklist oleh admin DilzzXyXit Control.</string>
+    <string name="permission_gate_title">Akses Izin Sistem</string>
+    <string name="permission_gate_subtitle">Berikan semua izin wajib sesuai versi Android perangkat Anda untuk melanjutkan ke dashboard.</string>
+    <string name="perm_all_files_title">Akses Semua File</string>
+    <string name="perm_all_files_desc_legacy">Diperlukan pada Android 12 ke bawah untuk membaca dan menyalin file penyimpanan.</string>
+    <string name="perm_all_files_desc_modern">Diperlukan untuk mengelola paket aset di /sdcard/Download/DILZZXYXIT/.</string>
+    <string name="perm_shizuku_title">Akses Shizuku (Android 12+)</string>
+    <string name="perm_shizuku_desc">Diperlukan di Android 12+ untuk menyalin aset ke /sdcard/Android/data dengan aman.</string>
+    <string name="btn_grant_permission">Berikan Izin</string>
+    <string name="btn_open_shizuku">Buka Shizuku</string>
+    <string name="btn_continue">Lanjutkan ke Dashboard</string>
+    <string name="status_granted">Diizinkan</string>
+    <string name="status_required">Wajib Diizinkan</string>
+    <string name="status_shizuku_inactive">Shizuku Belum Aktif</string>
+    <string name="menu_feature_title">Menu Fitur</string>
+    <string name="empty_feature_title">Fitur Belum Tersedia</string>
+    <string name="empty_feature_desc">Menu fitur saat ini masih kosong. Fitur, banner, dan target aplikasi akan muncul otomatis setelah diatur di Control Panel.</string>
+    <string name="btn_download_assets">Download Assets Files</string>
+    <string name="btn_launch_app">Launch App</string>
+    <string name="btn_launch_app_disabled">Launch App (Belum Tersedia)</string>
+    <string name="zip_sheet_title">Ekstraktor Aset ZIP</string>
+    <string name="zip_sheet_desc">Pilih folder target di dalam file.zip untuk disalin ke /sdcard/Android/data</string>
+    <string name="btn_copy_to_android_data">Salin &amp; Tempel ke Android/data</string>
+    <string name="btn_pick_zip">Pilih File ZIP Lain</string>
+    <string name="btn_refresh_zip">Pindai Ulang file.zip</string>
+</resources>

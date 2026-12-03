@@ -1,0 +1,6 @@
+{
+  "name": "DilzzXyXit",
+  "description": "Liquid Glass Android utility launcher with Storage & Shizuku permission gating, auto-sliding 16:9 banners, ZIP asset extraction to Android/data, and real-time Firebase Firestore sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

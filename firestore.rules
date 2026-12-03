@@ -1,0 +1,626 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive & Identity Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedSignedIn() {
+      return request.auth != null &&
+             request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrapAdmin() {
+      return isVerifiedSignedIn() &&
+             request.auth.token.email == 'tianalis585@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() ||
+             (isVerifiedSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isSafeMediaUrl(u) {
+      return u is string && u.size() <= 600 && (
+        u == '' ||
+        u.matches('^https://.*') ||
+        u.matches('^firestore://asset_packs/[a-zA-Z0-9_\\-]+$') ||
+        u.matches('^/sdcard/Download/DILZZXYXIT/.*') ||
+        u.matches('^/storage/emulated/0/Download/DILZZXYXIT/.*') ||
+        u.matches('^/data/user/.*') ||
+        u.matches('^/data/data/.*')
+      );
+    }
+
+    function isSafeStoragePath(p) {
+      return p is string && p.size() <= 300 && !p.matches('.*\\.\\..*');
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+             data.deviceModel is string && data.deviceModel.size() >= 1 && data.deviceModel.size() <= 100 &&
+             data.androidVersion is string && data.androidVersion.size() >= 1 && data.androidVersion.size() <= 40 &&
+             (!('membershipTier' in data) || data.membershipTier in ['free', 'premium']) &&
+             (!('premiumExpiresAtMs' in data) || (data.premiumExpiresAtMs is int && data.premiumExpiresAtMs >= 0)) &&
+             (!('bio' in data) || (data.bio is string && data.bio.size() <= 300)) &&
+             (!('avatarUrl' in data) || isSafeMediaUrl(data.avatarUrl)) &&
+             (!('customCardsJson' in data) || (data.customCardsJson is string && data.customCardsJson.size() <= 8000)) &&
+             (!('lockedDeviceId' in data) || (data.lockedDeviceId is string && data.lockedDeviceId.size() <= 128 && data.lockedDeviceId.matches('^[a-zA-Z0-9_\\-]*$'))) &&
+             (!('boundDeviceIds' in data) || (data.boundDeviceIds is list && data.boundDeviceIds.size() <= 20)) &&
+             (!('maxAllowedDevices' in data) || (data.maxAllowedDevices is int && data.maxAllowedDevices >= 1 && data.maxAllowedDevices <= 20)) &&
+             (!('accountLocked' in data) || data.accountLocked is bool);
+    }
+
+    function canOwnerUpdateBoundDevices(existingData, incomingData) {
+      return incomingData.boundDeviceIds is list &&
+        incomingData.boundDeviceIds.size() <= 20 &&
+        (
+          (!('maxAllowedDevices' in existingData) && incomingData.boundDeviceIds.size() <= 3) ||
+          ('maxAllowedDevices' in existingData && existingData.maxAllowedDevices is int && incomingData.boundDeviceIds.size() <= existingData.maxAllowedDevices)
+        ) &&
+        (
+          !('boundDeviceIds' in existingData) ||
+          !(existingData.boundDeviceIds is list) ||
+          (
+            incomingData.boundDeviceIds.size() >= existingData.boundDeviceIds.size() &&
+            incomingData.boundDeviceIds.hasAll(existingData.boundDeviceIds)
+          )
+        ) &&
+        (
+          !('lockedDeviceId' in existingData) ||
+          !(existingData.lockedDeviceId is string) ||
+          existingData.lockedDeviceId == '' ||
+          incomingData.boundDeviceIds.hasAll([existingData.lockedDeviceId])
+        );
+    }
+
+    function isOwnerUserProfileUpdate(userId) {
+      let inc = request.resource.data;
+      let ex = resource.data;
+      let changed = inc.diff(ex).affectedKeys();
+      return request.auth.uid == userId &&
+             inc.userId == ex.userId &&
+             inc.createdAt == ex.createdAt &&
+             isValidTimestamp(inc.updatedAt) &&
+             changed.hasOnly([
+               'displayName', 'email', 'deviceModel', 'androidVersion',
+               'bio', 'avatarUrl', 'customCardsJson',
+               'lockedDeviceId', 'boundDeviceIds', 'updatedAt'
+             ]) &&
+             (
+               !changed.hasAny(['lockedDeviceId']) ||
+               !('lockedDeviceId' in ex) ||
+               ex.lockedDeviceId == '' ||
+               inc.lockedDeviceId == ex.lockedDeviceId
+             ) &&
+             (
+               !changed.hasAny(['boundDeviceIds']) ||
+               canOwnerUpdateBoundDevices(ex, inc)
+             ) &&
+             isValidUserProfile(inc);
+    }
+
+    function isAdminUserProfileUpdate() {
+      let inc = request.resource.data;
+      let ex = resource.data;
+      return isAdmin() &&
+             inc.userId == ex.userId &&
+             inc.createdAt == ex.createdAt &&
+             isValidTimestamp(inc.updatedAt) &&
+             inc.diff(ex).affectedKeys().hasOnly([
+               'displayName', 'membershipTier', 'premiumExpiresAtMs',
+               'bio', 'avatarUrl', 'customCardsJson',
+               'lockedDeviceId', 'boundDeviceIds', 'maxAllowedDevices',
+               'accountLocked', 'updatedAt'
+             ]) &&
+             isValidUserProfile(inc);
+    }
+
+    function isValidLocalSetting(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.proxyHost is string && data.proxyHost.size() <= 200 &&
+             data.proxyPort is int && data.proxyPort >= 0 && data.proxyPort <= 65535 &&
+             data.proxyEnabled is bool &&
+             data.loadingDurationMs is int && data.loadingDurationMs >= 0 && data.loadingDurationMs <= 30000;
+    }
+
+    function isValidBlacklistEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.blocked is bool &&
+             data.reason is string && data.reason.size() <= 300 &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAppConfig(data) {
+      return data.appTitle is string && data.appTitle.size() >= 1 && data.appTitle.size() <= 40 &&
+             data.betaTag is string && data.betaTag.size() <= 20 &&
+             data.targetPackage is string && data.targetPackage.size() <= 160 &&
+             data.targetAppName is string && data.targetAppName.size() <= 80 &&
+             (!('bgmUrl' in data) || isSafeMediaUrl(data.bgmUrl)) &&
+             (!('bgmTitle' in data) || (data.bgmTitle is string && data.bgmTitle.size() <= 80)) &&
+             (!('bgmEnabled' in data) || data.bgmEnabled is bool) &&
+             (!('appLogoUrl' in data) || isSafeMediaUrl(data.appLogoUrl)) &&
+             (!('controlLogoUrl' in data) || isSafeMediaUrl(data.controlLogoUrl)) &&
+             (!('accentColorKey' in data) || (data.accentColorKey is string && data.accentColorKey.size() <= 30)) &&
+             (!('featureSectionTitle' in data) || (data.featureSectionTitle is string && data.featureSectionTitle.size() <= 60)) &&
+             (!('launchButtonText' in data) || (data.launchButtonText is string && data.launchButtonText.size() <= 60)) &&
+             (!('footerNote' in data) || (data.footerNote is string && data.footerNote.size() <= 160)) &&
+             (!('bannerIntervalSec' in data) || (data.bannerIntervalSec is int && data.bannerIntervalSec >= 2 && data.bannerIntervalSec <= 60)) &&
+             (!('latestVersionCode' in data) || (data.latestVersionCode is int && data.latestVersionCode >= 1 && data.latestVersionCode <= 999999)) &&
+             (!('latestVersionName' in data) || (data.latestVersionName is string && data.latestVersionName.size() <= 30)) &&
+             (!('minSupportedVersionCode' in data) || (data.minSupportedVersionCode is int && data.minSupportedVersionCode >= 1 && data.minSupportedVersionCode <= 999999)) &&
+             (!('forceUpdate' in data) || data.forceUpdate is bool) &&
+             (!('updateTitle' in data) || (data.updateTitle is string && data.updateTitle.size() <= 100)) &&
+             (!('updateMessage' in data) || (data.updateMessage is string && data.updateMessage.size() <= 400)) &&
+             (!('updateUrl' in data) || isSafeMediaUrl(data.updateUrl)) &&
+             (!('bottomNavEnabled' in data) || data.bottomNavEnabled is bool) &&
+             (!('navHomeLabel' in data) || (data.navHomeLabel is string && data.navHomeLabel.size() <= 20)) &&
+             (!('navModulesLabel' in data) || (data.navModulesLabel is string && data.navModulesLabel.size() <= 20)) &&
+             (!('navHistoryLabel' in data) || (data.navHistoryLabel is string && data.navHistoryLabel.size() <= 20)) &&
+             (!('navProfileLabel' in data) || (data.navProfileLabel is string && data.navProfileLabel.size() <= 20)) &&
+             (!('showModulesTab' in data) || data.showModulesTab is bool) &&
+             (!('showHistoryTab' in data) || data.showHistoryTab is bool) &&
+             (!('showProfileTab' in data) || data.showProfileTab is bool) &&
+             (!('modulesInfoTitle' in data) || (data.modulesInfoTitle is string && data.modulesInfoTitle.size() <= 80)) &&
+             (!('modulesInfoBody' in data) || (data.modulesInfoBody is string && data.modulesInfoBody.size() <= 500)) &&
+             (!('introVideoEnabled' in data) || data.introVideoEnabled is bool) &&
+             (!('introVideoUrl' in data) || isSafeMediaUrl(data.introVideoUrl)) &&
+             (!('introDurationSec' in data) || (data.introDurationSec is int && data.introDurationSec >= 2 && data.introDurationSec <= 20)) &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSystemTweak(data) {
+      return data.dpiEnabled is bool &&
+             data.dpiValue is int && data.dpiValue >= 120 && data.dpiValue <= 1200 &&
+             data.animationScale is number && data.animationScale >= 0 && data.animationScale <= 10 &&
+             data.gestureSensitivity in ['low', 'balanced', 'fast', 'instant'] &&
+             data.pointerSpeed is int && data.pointerSpeed >= -7 && data.pointerSpeed <= 7 &&
+             data.refreshRateHz is int && data.refreshRateHz >= 30 && data.refreshRateHz <= 240 &&
+             data.touchGlidePreset in ['standard', 'high_glide', 'ultra_smooth'] &&
+             data.disableTouchDelay is bool &&
+             data.gpuRenderBoost is bool &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBannerItem(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             isSafeMediaUrl(data.imageUrl) && data.imageUrl.size() >= 1 &&
+             (!('mediaType' in data) || data.mediaType in ['image', 'video']) &&
+             (!('videoUrl' in data) || isSafeMediaUrl(data.videoUrl)) &&
+             data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 1000 &&
+             data.published is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFeatureItem(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.subtitle is string && data.subtitle.size() <= 250 &&
+             data.iconKey is string && data.iconKey.size() >= 1 && data.iconKey.size() <= 50 &&
+             data.featureType in [
+               'asset_zip', 'system_tweak', 'fps_lock', 'ram_boost',
+               'dns_optimizer', 'backup_data', 'loading', 'proxy',
+               'clear_cache', 'custom'
+             ] &&
+             data.actionLabel is string && data.actionLabel.size() >= 1 && data.actionLabel.size() <= 60 &&
+             (!('assetZipUrl' in data) || isSafeMediaUrl(data.assetZipUrl)) &&
+             (!('targetSubfolder' in data) || (data.targetSubfolder is string && data.targetSubfolder.size() <= 160 && !data.targetSubfolder.matches('.*\\.\\..*'))) &&
+             (!('proxyHost' in data) || (data.proxyHost is string && data.proxyHost.size() <= 200)) &&
+             (!('proxyPort' in data) || (data.proxyPort is int && data.proxyPort >= 0 && data.proxyPort <= 65535)) &&
+             (!('uploadMethod' in data) || data.uploadMethod in ['local_bridge', 'cloud_pack', 'https_url']) &&
+             (!('zipSourcePath' in data) || isSafeStoragePath(data.zipSourcePath)) &&
+             (!('copyTargetDir' in data) || isSafeStoragePath(data.copyTargetDir)) &&
+             (!('copyFlowMode' in data) || data.copyFlowMode in ['manual_select', 'auto_all', 'target_subfolder']) &&
+             (!('overwriteExisting' in data) || data.overwriteExisting is bool) &&
+             (!('useShizukuCopy' in data) || data.useShizukuCopy is bool) &&
+             (!('autoLaunchEnabled' in data) || data.autoLaunchEnabled is bool) &&
+             (!('autoLaunchPackage' in data) || (data.autoLaunchPackage is string && data.autoLaunchPackage.size() <= 160)) &&
+             (!('autoLaunchDelayMs' in data) || (data.autoLaunchDelayMs is int && data.autoLaunchDelayMs >= 0 && data.autoLaunchDelayMs <= 30000)) &&
+             (!('dpiEnabled' in data) || data.dpiEnabled is bool) &&
+             (!('dpiValue' in data) || (data.dpiValue is int && data.dpiValue >= 120 && data.dpiValue <= 1200)) &&
+             (!('animationScale' in data) || (data.animationScale is number && data.animationScale >= 0 && data.animationScale <= 10)) &&
+             (!('pointerSpeed' in data) || (data.pointerSpeed is int && data.pointerSpeed >= -7 && data.pointerSpeed <= 7)) &&
+             (!('refreshRateHz' in data) || (data.refreshRateHz is int && data.refreshRateHz >= 30 && data.refreshRateHz <= 240)) &&
+             (!('touchGlidePreset' in data) || data.touchGlidePreset in ['standard', 'high_glide', 'ultra_smooth']) &&
+             (!('loadingDurationMs' in data) || (data.loadingDurationMs is int && data.loadingDurationMs >= 0 && data.loadingDurationMs <= 30000)) &&
+             (!('fpsTarget' in data) || (data.fpsTarget is int && data.fpsTarget >= 30 && data.fpsTarget <= 240)) &&
+             (!('dnsHost' in data) || (data.dnsHost is string && data.dnsHost.size() <= 160)) &&
+             (!('badgeLabel' in data) || (data.badgeLabel is string && data.badgeLabel.size() <= 30)) &&
+             (!('accentColorKey' in data) || (data.accentColorKey is string && data.accentColorKey.size() <= 30)) &&
+             (!('confirmBeforeRun' in data) || data.confirmBeforeRun is bool) &&
+             (!('hapticFeedback' in data) || data.hapticFeedback is bool) &&
+             (!('templateTitle' in data) || (data.templateTitle is string && data.templateTitle.size() <= 100)) &&
+             (!('templateSubtitle' in data) || (data.templateSubtitle is string && data.templateSubtitle.size() <= 250)) &&
+             (!('templatePresetsJson' in data) || (data.templatePresetsJson is string && data.templatePresetsJson.size() <= 16000)) &&
+             (!('featureTier' in data) || data.featureTier in ['free', 'premium']) &&
+             data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 1000 &&
+             data.published is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidModuleItem(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 400)) &&
+             (!('infoText' in data) || (data.infoText is string && data.infoText.size() <= 500)) &&
+             (!('category' in data) || (data.category is string && data.category.size() <= 40)) &&
+             data.formatTag is string && data.formatTag.size() >= 1 && data.formatTag.size() <= 20 &&
+             (!('fileSizeBytes' in data) || (data.fileSizeBytes is int && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 1073741824)) &&
+             (!('uploadedDateText' in data) || (data.uploadedDateText is string && data.uploadedDateText.size() <= 40)) &&
+             (!('downloadUrl' in data) || isSafeMediaUrl(data.downloadUrl)) &&
+             (!('zipSourcePath' in data) || isSafeStoragePath(data.zipSourcePath)) &&
+             (!('copyTargetDir' in data) || isSafeStoragePath(data.copyTargetDir)) &&
+             (!('targetPackage' in data) || (data.targetPackage is string && data.targetPackage.size() <= 160)) &&
+             data.tier in ['free', 'premium'] &&
+             (!('dpiEnabled' in data) || data.dpiEnabled is bool) &&
+             (!('dpiValue' in data) || (data.dpiValue is int && data.dpiValue >= 120 && data.dpiValue <= 1200)) &&
+             (!('refreshRateHz' in data) || (data.refreshRateHz is int && data.refreshRateHz >= 30 && data.refreshRateHz <= 240)) &&
+             (!('animationScale' in data) || (data.animationScale is number && data.animationScale >= 0 && data.animationScale <= 10)) &&
+             (!('pointerSpeed' in data) || (data.pointerSpeed is int && data.pointerSpeed >= -7 && data.pointerSpeed <= 7)) &&
+             data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 1000 &&
+             data.published is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidHistoryItem(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.actionType in ['download', 'launch', 'module', 'feature', 'tweak', 'update'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             (!('detail' in data) || (data.detail is string && data.detail.size() <= 300)) &&
+             (!('sizeBytes' in data) || (data.sizeBytes is int && data.sizeBytes >= 0 && data.sizeBytes <= 1073741824)) &&
+             data.status in ['success', 'warning', 'error'] &&
+             data.timestampMs is int && data.timestampMs >= 0 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAdminRecord(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAssetPack(data) {
+      return data.packId is string && isValidId(data.packId) &&
+             data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160 &&
+             data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 100 &&
+             data.totalBytes is int && data.totalBytes > 0 && data.totalBytes <= 6291456 &&
+             data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 20 &&
+             data.uploadedBy is string && data.uploadedBy.size() >= 1 && data.uploadedBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAssetChunk(data) {
+      return data.index is int && data.index >= 0 && data.index < 20 &&
+             data.dataBase64 is string && data.dataBase64.size() >= 1 && data.dataBase64.size() <= 700000;
+    }
+
+    // --- Collection Rules ---
+
+    match /admins/{uid} {
+      allow get: if isVerifiedSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if false;
+      allow create: if isBootstrapAdmin() &&
+                       isValidId(uid) &&
+                       incoming().uid == uid &&
+                       incoming().keys().hasAll(['uid', 'email', 'createdAt']) &&
+                       incoming().keys().hasOnly(['uid', 'email', 'createdAt']) &&
+                       isValidAdminRecord(incoming());
+      allow update, delete: if isBootstrapAdmin() && isValidId(uid);
+    }
+
+    match /users/{userId} {
+      allow get: if isVerifiedSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'deviceModel', 'androidVersion', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'deviceModel', 'androidVersion',
+                         'membershipTier', 'premiumExpiresAtMs', 'bio', 'avatarUrl', 'customCardsJson',
+                         'lockedDeviceId', 'boundDeviceIds', 'maxAllowedDevices', 'accountLocked',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       (!('membershipTier' in incoming()) || incoming().membershipTier == 'free') &&
+                       (!('premiumExpiresAtMs' in incoming()) || incoming().premiumExpiresAtMs == 0) &&
+                       (!('maxAllowedDevices' in incoming()) || incoming().maxAllowedDevices == 3) &&
+                       (!('boundDeviceIds' in incoming()) || (incoming().boundDeviceIds is list && incoming().boundDeviceIds.size() <= 1)) &&
+                       (!('accountLocked' in incoming()) || incoming().accountLocked == false) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isVerifiedSignedIn() &&
+                       isValidId(userId) &&
+                       (isOwnerUserProfileUpdate(userId) || isAdminUserProfileUpdate());
+
+      allow delete: if isVerifiedSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+
+      match /local_settings/{settingId} {
+        allow get: if isVerifiedSignedIn() && isValidId(userId) && isValidId(settingId) && request.auth.uid == userId;
+        allow list: if isVerifiedSignedIn() && request.auth.uid == userId;
+        allow create: if isVerifiedSignedIn() &&
+                         request.auth.uid == userId &&
+                         isValidId(userId) &&
+                         isValidId(settingId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'proxyHost', 'proxyPort', 'proxyEnabled', 'loadingDurationMs', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'proxyHost', 'proxyPort', 'proxyEnabled', 'loadingDurationMs', 'updatedAt']) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidLocalSetting(incoming());
+        allow update: if isVerifiedSignedIn() &&
+                         request.auth.uid == userId &&
+                         isValidId(userId) &&
+                         isValidId(settingId) &&
+                         isValidLocalSetting(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['proxyHost', 'proxyPort', 'proxyEnabled', 'loadingDurationMs', 'updatedAt']);
+        allow delete: if isVerifiedSignedIn() && isValidId(userId) && isValidId(settingId) && request.auth.uid == userId;
+      }
+
+      match /history/{historyId} {
+        allow get, list: if isVerifiedSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+        allow create: if isVerifiedSignedIn() &&
+                         request.auth.uid == userId &&
+                         isValidId(userId) &&
+                         isValidId(historyId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'actionType', 'title', 'status', 'timestampMs', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'actionType', 'title', 'detail', 'sizeBytes', 'status', 'timestampMs', 'createdAt']) &&
+                         isValidHistoryItem(incoming());
+        allow delete: if isVerifiedSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      }
+    }
+
+    match /blacklist/{userId} {
+      allow get: if isVerifiedSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidId(userId) &&
+                       incoming().userId == userId &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'blocked', 'reason', 'updatedBy', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'blocked', 'reason', 'updatedBy', 'updatedAt']) &&
+                       isValidBlacklistEntry(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(userId) &&
+                       isValidBlacklistEntry(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['blocked', 'reason', 'updatedBy', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /app_config/{configId} {
+      allow get: if configId == 'global' || (isVerifiedSignedIn() && isValidId(configId));
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidId(configId) &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['appTitle', 'betaTag', 'targetPackage', 'targetAppName', 'updatedBy', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'appTitle', 'betaTag', 'targetPackage', 'targetAppName',
+                         'bgmUrl', 'bgmTitle', 'bgmEnabled',
+                         'appLogoUrl', 'controlLogoUrl', 'accentColorKey',
+                         'featureSectionTitle', 'launchButtonText', 'footerNote', 'bannerIntervalSec',
+                         'latestVersionCode', 'latestVersionName', 'minSupportedVersionCode',
+                         'forceUpdate', 'updateTitle', 'updateMessage', 'updateUrl',
+                         'bottomNavEnabled', 'navHomeLabel', 'navModulesLabel', 'navHistoryLabel', 'navProfileLabel',
+                         'showModulesTab', 'showHistoryTab', 'showProfileTab',
+                         'modulesInfoTitle', 'modulesInfoBody',
+                         'introVideoEnabled', 'introVideoUrl', 'introDurationSec',
+                         'updatedBy', 'updatedAt'
+                       ]) &&
+                       isValidAppConfig(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(configId) &&
+                       isValidAppConfig(incoming()) &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'appTitle', 'betaTag', 'targetPackage', 'targetAppName',
+                         'bgmUrl', 'bgmTitle', 'bgmEnabled',
+                         'appLogoUrl', 'controlLogoUrl', 'accentColorKey',
+                         'featureSectionTitle', 'launchButtonText', 'footerNote', 'bannerIntervalSec',
+                         'latestVersionCode', 'latestVersionName', 'minSupportedVersionCode',
+                         'forceUpdate', 'updateTitle', 'updateMessage', 'updateUrl',
+                         'bottomNavEnabled', 'navHomeLabel', 'navModulesLabel', 'navHistoryLabel', 'navProfileLabel',
+                         'showModulesTab', 'showHistoryTab', 'showProfileTab',
+                         'modulesInfoTitle', 'modulesInfoBody',
+                         'introVideoEnabled', 'introVideoUrl', 'introDurationSec',
+                         'updatedBy', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+
+    match /system_tweaks/{tweakId} {
+      allow get: if isVerifiedSignedIn() && isValidId(tweakId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidId(tweakId) &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['dpiEnabled', 'dpiValue', 'animationScale', 'gestureSensitivity', 'pointerSpeed', 'refreshRateHz', 'touchGlidePreset', 'disableTouchDelay', 'gpuRenderBoost', 'updatedBy', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['dpiEnabled', 'dpiValue', 'animationScale', 'gestureSensitivity', 'pointerSpeed', 'refreshRateHz', 'touchGlidePreset', 'disableTouchDelay', 'gpuRenderBoost', 'updatedBy', 'updatedAt']) &&
+                       isValidSystemTweak(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(tweakId) &&
+                       isValidSystemTweak(incoming()) &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['dpiEnabled', 'dpiValue', 'animationScale', 'gestureSensitivity', 'pointerSpeed', 'refreshRateHz', 'touchGlidePreset', 'disableTouchDelay', 'gpuRenderBoost', 'updatedBy', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(tweakId);
+    }
+
+    match /banners/{bannerId} {
+      allow get: if isVerifiedSignedIn() && isValidId(bannerId) && (existing().published == true || isAdmin());
+      allow list: if isVerifiedSignedIn() && (resource.data.published == true || isAdmin());
+
+      allow create: if isAdmin() &&
+                       isValidId(bannerId) &&
+                       incoming().keys().hasAll(['title', 'imageUrl', 'orderIndex', 'published', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'imageUrl', 'mediaType', 'videoUrl', 'orderIndex', 'published', 'createdAt', 'updatedAt']) &&
+                       isValidBannerItem(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(bannerId) &&
+                       isValidBannerItem(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'imageUrl', 'mediaType', 'videoUrl', 'orderIndex', 'published', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(bannerId);
+    }
+
+    match /features/{featureId} {
+      allow get: if isVerifiedSignedIn() && isValidId(featureId) && (existing().published == true || isAdmin());
+      allow list: if isVerifiedSignedIn() && (resource.data.published == true || isAdmin());
+
+      allow create: if isAdmin() &&
+                       isValidId(featureId) &&
+                       incoming().keys().hasAll(['title', 'subtitle', 'iconKey', 'featureType', 'actionLabel', 'orderIndex', 'published', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'title', 'subtitle', 'iconKey', 'featureType', 'actionLabel',
+                         'assetZipUrl', 'targetSubfolder', 'proxyHost', 'proxyPort',
+                         'orderIndex', 'published',
+                         'uploadMethod', 'zipSourcePath', 'copyTargetDir', 'copyFlowMode',
+                         'overwriteExisting', 'useShizukuCopy',
+                         'autoLaunchEnabled', 'autoLaunchPackage', 'autoLaunchDelayMs',
+                         'dpiEnabled', 'dpiValue', 'animationScale', 'pointerSpeed',
+                         'refreshRateHz', 'touchGlidePreset', 'loadingDurationMs',
+                         'fpsTarget', 'dnsHost', 'badgeLabel', 'accentColorKey',
+                         'confirmBeforeRun', 'hapticFeedback',
+                         'templateTitle', 'templateSubtitle', 'templatePresetsJson', 'featureTier',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidFeatureItem(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(featureId) &&
+                       isValidFeatureItem(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'subtitle', 'iconKey', 'featureType', 'actionLabel',
+                         'assetZipUrl', 'targetSubfolder', 'proxyHost', 'proxyPort',
+                         'orderIndex', 'published',
+                         'uploadMethod', 'zipSourcePath', 'copyTargetDir', 'copyFlowMode',
+                         'overwriteExisting', 'useShizukuCopy',
+                         'autoLaunchEnabled', 'autoLaunchPackage', 'autoLaunchDelayMs',
+                         'dpiEnabled', 'dpiValue', 'animationScale', 'pointerSpeed',
+                         'refreshRateHz', 'touchGlidePreset', 'loadingDurationMs',
+                         'fpsTarget', 'dnsHost', 'badgeLabel', 'accentColorKey',
+                         'confirmBeforeRun', 'hapticFeedback',
+                         'templateTitle', 'templateSubtitle', 'templatePresetsJson', 'featureTier',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(featureId);
+    }
+
+    match /modules/{moduleId} {
+      allow get: if isVerifiedSignedIn() && isValidId(moduleId) && (existing().published == true || isAdmin());
+      allow list: if isVerifiedSignedIn() && (resource.data.published == true || isAdmin());
+
+      allow create: if isAdmin() &&
+                       isValidId(moduleId) &&
+                       incoming().keys().hasAll(['title', 'formatTag', 'tier', 'orderIndex', 'published', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'title', 'description', 'infoText', 'category', 'formatTag',
+                         'fileSizeBytes', 'uploadedDateText', 'downloadUrl', 'zipSourcePath',
+                         'copyTargetDir', 'targetPackage', 'tier',
+                         'dpiEnabled', 'dpiValue', 'refreshRateHz', 'animationScale', 'pointerSpeed',
+                         'orderIndex', 'published', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidModuleItem(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(moduleId) &&
+                       isValidModuleItem(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'description', 'infoText', 'category', 'formatTag',
+                         'fileSizeBytes', 'uploadedDateText', 'downloadUrl', 'zipSourcePath',
+                         'copyTargetDir', 'targetPackage', 'tier',
+                         'dpiEnabled', 'dpiValue', 'refreshRateHz', 'animationScale', 'pointerSpeed',
+                         'orderIndex', 'published', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(moduleId);
+    }
+
+    match /asset_packs/{packId} {
+      allow get: if isValidId(packId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidId(packId) &&
+                       incoming().packId == packId &&
+                       incoming().uploadedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['packId', 'fileName', 'mimeType', 'totalBytes', 'chunkCount', 'uploadedBy', 'createdAt']) &&
+                       incoming().keys().hasOnly(['packId', 'fileName', 'mimeType', 'totalBytes', 'chunkCount', 'uploadedBy', 'createdAt']) &&
+                       isValidAssetPack(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(packId) &&
+                       incoming().packId == packId &&
+                       incoming().uploadedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['packId', 'fileName', 'mimeType', 'totalBytes', 'chunkCount', 'uploadedBy', 'createdAt']) &&
+                       incoming().keys().hasOnly(['packId', 'fileName', 'mimeType', 'totalBytes', 'chunkCount', 'uploadedBy', 'createdAt']) &&
+                       isValidAssetPack(incoming());
+
+      allow delete: if isAdmin() && isValidId(packId);
+
+      match /chunks/{chunkId} {
+        allow get: if isValidId(packId) && isValidId(chunkId);
+        allow list: if isValidId(packId);
+
+        allow create, update: if isAdmin() &&
+                                 isValidId(packId) &&
+                                 isValidId(chunkId) &&
+                                 incoming().keys().hasAll(['index', 'dataBase64']) &&
+                                 incoming().keys().hasOnly(['index', 'dataBase64']) &&
+                                 isValidAssetChunk(incoming());
+
+        allow delete: if isAdmin() && isValidId(packId) && isValidId(chunkId);
+      }
+    }
+  }
+}

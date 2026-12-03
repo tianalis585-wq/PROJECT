@@ -1,0 +1,591 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered member profile and device telemetry for DilzzXyXit.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name of the signed-in user."
+        },
+        "email": {
+          "type": "string",
+          "description": "Optional verified email address."
+        },
+        "deviceModel": {
+          "type": "string",
+          "description": "Device manufacturer and model name."
+        },
+        "androidVersion": {
+          "type": "string",
+          "description": "Android OS version and SDK level."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp written via FieldValue.serverTimestamp()."
+        },
+        "membershipTier": {
+          "type": "string",
+          "enum": ["free", "premium"],
+          "description": "Subscription tier managed by Control admin."
+        },
+        "premiumExpiresAtMs": {
+          "type": "integer",
+          "description": "Epoch millis when premium subscription expires (0 for lifetime/free)."
+        },
+        "bio": {
+          "type": "string",
+          "description": "Member profile bio text."
+        },
+        "avatarUrl": {
+          "type": "string",
+          "description": "Custom profile avatar URL or asset pack URI."
+        },
+        "customCardsJson": {
+          "type": "string",
+          "description": "JSON array of custom profile cards added from Control or user profile."
+        },
+        "lockedDeviceId": {
+          "type": "string",
+          "description": "Legacy primary SHA-256 device binding fingerprint."
+        },
+        "boundDeviceIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "List of SHA-256 hardware binding fingerprints allowed for this account (default limit 3)."
+        },
+        "maxAllowedDevices": {
+          "type": "integer",
+          "description": "Maximum number of bound devices configurable from Control Panel (1-20, default 3)."
+        },
+        "accountLocked": {
+          "type": "boolean",
+          "description": "Admin security lock flag disabling access across devices."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "deviceModel",
+        "androidVersion",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LocalSetting": {
+      "title": "LocalSetting",
+      "description": "User-scoped proxy, loading overlay, and cache preference preset.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "proxyHost": {
+          "type": "string",
+          "description": "Configured proxy host address."
+        },
+        "proxyPort": {
+          "type": "integer",
+          "description": "Configured proxy port."
+        },
+        "proxyEnabled": {
+          "type": "boolean",
+          "description": "Whether proxy mode is enabled."
+        },
+        "loadingDurationMs": {
+          "type": "integer",
+          "description": "Duration in milliseconds for custom loading overlay."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "proxyHost",
+        "proxyPort",
+        "proxyEnabled",
+        "loadingDurationMs",
+        "updatedAt"
+      ]
+    },
+    "BlacklistEntry": {
+      "title": "BlacklistEntry",
+      "description": "Member access restriction record managed by DilzzXyXit Control admins.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Target user UID."
+        },
+        "blocked": {
+          "type": "boolean",
+          "description": "Whether the member is blocked from accessing the app."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Reason displayed on the locked access screen."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Admin UID that updated the record."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest change."
+        }
+      },
+      "required": [
+        "userId",
+        "blocked",
+        "reason",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Global branding and target application launch configuration pushed from Control.",
+      "type": "object",
+      "properties": {
+        "appTitle": {
+          "type": "string",
+          "description": "Header brand title displayed at top-right of dashboard."
+        },
+        "betaTag": {
+          "type": "string",
+          "description": "Release status badge label."
+        },
+        "targetPackage": {
+          "type": "string",
+          "description": "Target package name for Launch App button (empty when unconfigured)."
+        },
+        "targetAppName": {
+          "type": "string",
+          "description": "Human-friendly target app label."
+        },
+        "bgmUrl": {
+          "type": "string",
+          "description": "Optional HTTPS or firestore://asset_packs URI for looping background sound."
+        },
+        "bgmTitle": {
+          "type": "string",
+          "description": "Optional display title for background audio."
+        },
+        "bgmEnabled": {
+          "type": "boolean",
+          "description": "Whether background sound playback is enabled by Control."
+        },
+        "appLogoUrl": {
+          "type": "string",
+          "description": "Custom HTTPS or firestore://asset_packs URI for DilzzXy XIT header logo."
+        },
+        "controlLogoUrl": {
+          "type": "string",
+          "description": "Custom HTTPS or firestore://asset_packs URI for Control Panel logo."
+        },
+        "accentColorKey": {
+          "type": "string",
+          "description": "Global UI accent color key (cyan, violet, emerald, amber, rose)."
+        },
+        "featureSectionTitle": {
+          "type": "string",
+          "description": "Customizable heading label for the client Menu Fitur section."
+        },
+        "launchButtonText": {
+          "type": "string",
+          "description": "Customizable primary Launch App footer button text."
+        },
+        "footerNote": {
+          "type": "string",
+          "description": "Optional notice text displayed on the DilzzXy XIT dashboard."
+        },
+        "bannerIntervalSec": {
+          "type": "integer",
+          "description": "Auto-transition cooldown in seconds for 16:9 banners."
+        },
+        "latestVersionCode": {
+          "type": "integer",
+          "description": "Latest published client APK versionCode."
+        },
+        "latestVersionName": {
+          "type": "string",
+          "description": "Latest published client APK versionName."
+        },
+        "minSupportedVersionCode": {
+          "type": "integer",
+          "description": "Minimum supported client APK versionCode; older clients are prompted to update."
+        },
+        "forceUpdate": {
+          "type": "boolean",
+          "description": "Whether clients below latestVersionCode/minSupportedVersionCode must update before continuing."
+        },
+        "updateTitle": {
+          "type": "string",
+          "description": "Title shown on the cloud update prompt."
+        },
+        "updateMessage": {
+          "type": "string",
+          "description": "Description shown on the cloud update prompt."
+        },
+        "updateUrl": {
+          "type": "string",
+          "description": "HTTPS release/download URL opened when the user chooses to update."
+        },
+        "bottomNavEnabled": {
+          "type": "boolean",
+          "description": "Whether the floating Liquid Glass bottom navigation bar is visible on DilzzXy XIT."
+        },
+        "navHomeLabel": { "type": "string" },
+        "navModulesLabel": { "type": "string" },
+        "navHistoryLabel": { "type": "string" },
+        "navProfileLabel": { "type": "string" },
+        "showModulesTab": { "type": "boolean" },
+        "showHistoryTab": { "type": "boolean" },
+        "showProfileTab": { "type": "boolean" },
+        "modulesInfoTitle": { "type": "string" },
+        "modulesInfoBody": { "type": "string" },
+        "introVideoEnabled": { "type": "boolean" },
+        "introVideoUrl": { "type": "string" },
+        "introDurationSec": { "type": "integer" },
+        "updatedBy": {
+          "type": "string",
+          "description": "Admin UID that updated global config."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of config update."
+        }
+      },
+      "required": [
+        "appTitle",
+        "betaTag",
+        "targetPackage",
+        "targetAppName",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "SystemTweakConfig": {
+      "title": "SystemTweakConfig",
+      "description": "Global display DPI, gesture speed, touch glide, and target FPS synced real-time from Control Panel.",
+      "type": "object",
+      "properties": {
+        "dpiEnabled": { "type": "boolean" },
+        "dpiValue": { "type": "integer" },
+        "animationScale": { "type": "number" },
+        "gestureSensitivity": {
+          "type": "string",
+          "enum": ["low", "balanced", "fast", "instant"]
+        },
+        "pointerSpeed": { "type": "integer" },
+        "refreshRateHz": { "type": "integer" },
+        "touchGlidePreset": {
+          "type": "string",
+          "enum": ["standard", "high_glide", "ultra_smooth"]
+        },
+        "disableTouchDelay": { "type": "boolean" },
+        "gpuRenderBoost": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "dpiEnabled",
+        "dpiValue",
+        "animationScale",
+        "gestureSensitivity",
+        "pointerSpeed",
+        "refreshRateHz",
+        "touchGlidePreset",
+        "disableTouchDelay",
+        "gpuRenderBoost",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "BannerItem": {
+      "title": "BannerItem",
+      "description": "16:9 promotional/hero banner item synced to DilzzXyXit dashboard.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Banner title caption."
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "HTTPS or firestore://asset_packs URI for 16:9 banner image or video poster."
+        },
+        "mediaType": {
+          "type": "string",
+          "enum": [
+            "image",
+            "video"
+          ],
+          "description": "Media format of the 16:9 banner."
+        },
+        "videoUrl": {
+          "type": "string",
+          "description": "Optional HTTPS or firestore://asset_packs URI for 16:9 banner video stream."
+        },
+        "orderIndex": {
+          "type": "integer",
+          "description": "Sort order in the carousel."
+        },
+        "published": {
+          "type": "boolean",
+          "description": "Whether the banner is active for clients."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Update timestamp."
+        }
+      },
+      "required": [
+        "title",
+        "imageUrl",
+        "orderIndex",
+        "published",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FeatureItem": {
+      "title": "FeatureItem",
+      "description": "Full modular feature card, ZIP installer config, and GUI settings template synced real-time.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "iconKey": { "type": "string" },
+        "featureType": {
+          "type": "string",
+          "enum": [
+            "asset_zip",
+            "system_tweak",
+            "fps_lock",
+            "ram_boost",
+            "dns_optimizer",
+            "backup_data",
+            "loading",
+            "proxy",
+            "clear_cache",
+            "custom"
+          ]
+        },
+        "actionLabel": { "type": "string" },
+        "assetZipUrl": { "type": "string" },
+        "targetSubfolder": { "type": "string" },
+        "proxyHost": { "type": "string" },
+        "proxyPort": { "type": "integer" },
+        "orderIndex": { "type": "integer" },
+        "published": { "type": "boolean" },
+        "uploadMethod": { "type": "string" },
+        "zipSourcePath": { "type": "string" },
+        "copyTargetDir": { "type": "string" },
+        "copyFlowMode": { "type": "string" },
+        "overwriteExisting": { "type": "boolean" },
+        "useShizukuCopy": { "type": "boolean" },
+        "autoLaunchEnabled": { "type": "boolean" },
+        "autoLaunchPackage": { "type": "string" },
+        "autoLaunchDelayMs": { "type": "integer" },
+        "dpiEnabled": { "type": "boolean" },
+        "dpiValue": { "type": "integer" },
+        "animationScale": { "type": "number" },
+        "pointerSpeed": { "type": "integer" },
+        "refreshRateHz": { "type": "integer" },
+        "touchGlidePreset": { "type": "string" },
+        "loadingDurationMs": { "type": "integer" },
+        "fpsTarget": { "type": "integer" },
+        "dnsHost": { "type": "string" },
+        "badgeLabel": { "type": "string" },
+        "accentColorKey": { "type": "string" },
+        "confirmBeforeRun": { "type": "boolean" },
+        "hapticFeedback": { "type": "boolean" },
+        "templateTitle": { "type": "string" },
+        "templateSubtitle": { "type": "string" },
+        "templatePresetsJson": { "type": "string" },
+        "featureTier": {
+          "type": "string",
+          "enum": ["free", "premium"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "subtitle",
+        "iconKey",
+        "featureType",
+        "actionLabel",
+        "orderIndex",
+        "published",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized DilzzXyXit Control administrator entry.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "AssetPack": {
+      "title": "AssetPack",
+      "description": "Chunked binary asset metadata uploaded from DilzzXyXit Control.",
+      "type": "object",
+      "properties": {
+        "packId": { "type": "string" },
+        "fileName": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "totalBytes": { "type": "integer" },
+        "chunkCount": { "type": "integer" },
+        "uploadedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "packId",
+        "fileName",
+        "mimeType",
+        "totalBytes",
+        "chunkCount",
+        "uploadedBy",
+        "createdAt"
+      ]
+    },
+    "AssetPackChunk": {
+      "title": "AssetPackChunk",
+      "description": "Ordered Base64 chunk of an AssetPack.",
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer" },
+        "dataBase64": { "type": "string" }
+      },
+      "required": ["index", "dataBase64"]
+    },
+    "ModuleItem": {
+      "title": "ModuleItem",
+      "description": "Downloadable acceleration/asset module managed in Control Panel with size, format, and auto-apply settings.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "infoText": { "type": "string" },
+        "category": { "type": "string" },
+        "formatTag": { "type": "string" },
+        "fileSizeBytes": { "type": "integer" },
+        "uploadedDateText": { "type": "string" },
+        "downloadUrl": { "type": "string" },
+        "zipSourcePath": { "type": "string" },
+        "copyTargetDir": { "type": "string" },
+        "targetPackage": { "type": "string" },
+        "tier": { "type": "string", "enum": ["free", "premium"] },
+        "dpiEnabled": { "type": "boolean" },
+        "dpiValue": { "type": "integer" },
+        "refreshRateHz": { "type": "integer" },
+        "animationScale": { "type": "number" },
+        "pointerSpeed": { "type": "integer" },
+        "orderIndex": { "type": "integer" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "formatTag", "tier", "orderIndex", "published", "createdAt", "updatedAt"]
+    },
+    "ActivityHistoryItem": {
+      "title": "ActivityHistoryItem",
+      "description": "User activity audit entry for downloads, module installs, launches, and updates.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "actionType": { "type": "string", "enum": ["download", "launch", "module", "feature", "tweak", "update"] },
+        "title": { "type": "string" },
+        "detail": { "type": "string" },
+        "sizeBytes": { "type": "integer" },
+        "status": { "type": "string", "enum": ["success", "warning", "error"] },
+        "timestampMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "actionType", "title", "status", "timestampMs", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User-scoped member profile isolated to owner or admin."
+    },
+    "/users/{userId}/local_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/LocalSetting" },
+      "description": "User-scoped proxy, loading, and cache settings."
+    },
+    "/users/{userId}/history/{historyId}": {
+      "schema": { "$ref": "#/entities/ActivityHistoryItem" },
+      "description": "User activity history logs for downloads, launches, and module executions."
+    },
+    "/blacklist/{userId}": {
+      "schema": { "$ref": "#/entities/BlacklistEntry" },
+      "description": "Per-member blacklist record readable by the member themselves and managed by admins."
+    },
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Global branding and Launch App package configuration."
+    },
+    "/system_tweaks/{tweakId}": {
+      "schema": { "$ref": "#/entities/SystemTweakConfig" },
+      "description": "Global DPI, gesture speed, touch glide, and FPS settings synced real-time."
+    },
+    "/banners/{bannerId}": {
+      "schema": { "$ref": "#/entities/BannerItem" },
+      "description": "Published 16:9 hero banners synced from Control."
+    },
+    "/features/{featureId}": {
+      "schema": { "$ref": "#/entities/FeatureItem" },
+      "description": "Published Menu Fitur cards and GUI Settings Templates synced from Control."
+    },
+    "/modules/{moduleId}": {
+      "schema": { "$ref": "#/entities/ModuleItem" },
+      "description": "Published acceleration and asset modules synced from Control."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin role registry for DilzzXyXit Control."
+    },
+    "/asset_packs/{packId}": {
+      "schema": { "$ref": "#/entities/AssetPack" },
+      "description": "Asset pack metadata uploaded from Control."
+    },
+    "/asset_packs/{packId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/AssetPackChunk" },
+      "description": "Chunked Base64 slices for real-time ZIP/media delivery."
+    }
+  }
+}

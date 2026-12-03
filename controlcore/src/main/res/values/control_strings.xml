@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ctrl_brand_title">Control Panel</string>
+    <string name="ctrl_badge">PANEL</string>
+    <string name="ctrl_permission_gate_title">Izin Control Panel</string>
+    <string name="ctrl_permission_gate_subtitle">Berikan akses File dan Shizuku agar Control Panel dapat menyalin aset ZIP, menerapkan DPI/Gestur/Layar, dan sinkronisasi ke DilzzXy XIT secara langsung.</string>
+    <string name="ctrl_perm_all_files_title">Akses Semua File</string>
+    <string name="ctrl_perm_all_files_desc_legacy">Diperlukan pada Android 12 ke bawah untuk membaca dan menulis paket konfigurasi serta ZIP.</string>
+    <string name="ctrl_perm_all_files_desc_modern">Diperlukan untuk menulis bridge konfigurasi &amp; paket ZIP ke /sdcard/Download/DILZZXYXIT/.</string>
+    <string name="ctrl_perm_shizuku_title">Akses Shizuku (Only Android 12+)</string>
+    <string name="ctrl_perm_shizuku_desc">Diperlukan di Android 12+ untuk salin Android/data, DPI, kecepatan gestur, refresh rate, dan responsivitas layar.</string>
+    <string name="ctrl_btn_grant_permission">Berikan Izin</string>
+    <string name="ctrl_btn_open_shizuku">Buka Shizuku</string>
+    <string name="ctrl_btn_continue">Continue Control Panel</string>
+    <string name="ctrl_status_granted">Diizinkan</string>
+    <string name="ctrl_status_required">Wajib Diizinkan</string>
+    <string name="ctrl_status_shizuku_inactive">Layanan Shizuku Belum Aktif</string>
+</resources>
